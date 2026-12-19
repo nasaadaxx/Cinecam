@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CinéCam</title>
+<meta name="claude:search" content="Appli caméra plein écran inspirée de l'interface TikTok : barre d'outils à droite, gros bouton d'obturateur rouge, looks cinéma (teal et orange, noir et blanc, vintage), formats 9:16 et 2.39:1, minuteur, vignettage, grain et flou d'arrière-plan.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:14px system-ui,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#stage{position:absolute;inset:0}
+canvas{width:100%;height:100%;object-fit:contain;display:block}
+.top{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 0;display:flex;align-items:center;justify-content:center;z-index:3}
+.x{position:absolute;left:14px;font-size:28px;background:none;border:0;color:#fff;line-height:1}
+.pill{background:rgba(0,0,0,.4);padding:9px 16px;border-radius:20px;font-weight:600}
+.side{position:absolute;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);display:flex;flex-direction:column;gap:18px;z-index:3}
+.side button{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;font-size:11px;text-shadow:0 1px 3px #000;gap:3px;width:56px}
+.side i{font-style:normal;font-size:26px;line-height:1}
+.bot{position:absolute;left:0;right:0;bottom:0;padding:0 0 calc(env(safe-area-inset-bottom,0px) + 14px);z-index:3;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+#looks{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;scrollbar-width:none}
+#looks button{flex:none;border:0;border-radius:16px;padding:7px 14px;background:rgba(255,255,255,.18);color:#fff;font-size:13px}
+#looks button.on{background:#fff;color:#000;font-weight:700}
+.row{display:flex;align-items:center;justify-content:space-around;padding:4px 10px}
+.ghost{width:56px;height:56px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center}
+.fx{width:56px;background:none;border:0;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.fx i{font-style:normal;font-size:26px}
+#shot{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:none;padding:0;display:flex;align-items:center;justify-content:center}
+#shot span{width:58px;height:58px;border-radius:50%;background:#fe2c55;display:block;transition:transform .1s}
+#shot:active span{transform:scale(.85)}
+.mode{text-align:center;font-weight:700;margin-top:10px;font-size:13px}
+.mode:after{content:"";display:block;width:5px;height:5px;background:#fff;border-radius:50%;margin:4px auto 0}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:#161616;border-radius:16px 16px 0 0;padding:16px 18px calc(env(safe-area-inset-bottom,0px) + 18px);z-index:5;transform:translateY(105%);transition:transform .25s}
+#sheet.open{transform:none}
+#sheet label{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:10px 0}
+#sheet input{flex:1;accent-color:#fe2c55}
+#sheet h3{margin:0 0 6px;font-size:15px;text-align:center}
+#cd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:120px;font-weight:700;z-index:4;text-shadow:0 2px 12px #000}
+#msg{position:absolute;left:16px;right:80px;top:calc(env(safe-area-inset-top,0px) + 64px);font-size:12px;z-index:3;text-shadow:0 1px 3px #000}
+#res{position:absolute;inset:0;background:#000;display:none;z-index:6}
+#res img{width:100%;height:100%;object-fit:contain}
+#share{position:absolute;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);background:#fe2c55;color:#fff;border:0;border-radius:4px;padding:13px 26px;font-weight:700;font-size:15px}
+#hint{position:absolute;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);font-size:11px;color:#bbb;width:50%}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="cd"></div>
+  <div class="top"><button class="x" id="x">✕</button><div class="pill" id="pill">🎬 Cinéma</div></div>
+  <div id="msg"></div>
+  <div class="side">
+    <button id="flip"><i>⟲</i>Retourner</button>
+    <button id="fmt"><i>▭</i><span id="fl">9:16</span></button>
+    <button id="tm"><i>⏱</i><span id="tl">Minuteur</span></button>
+    <button id="cam"><i>●</i>Caméra</button>
+  </div>
+  <div class="bot">
+    <div id="looks"></div>
+    <div class="row">
+      <button class="fx" id="fxb"><i>✨</i>Effets</button>
+      <button id="shot"><span></span></button>
+      <button class="ghost" id="pick">Galerie</button>
+    </div>
+    <div class="mode">PHOTO</div>
+  </div>
+  <div id="sheet">
+    <h3>Effets</h3>
+    <label>Étalonnage <input id="g" type="range" min="0" max="100"></label>
+    <label>Vignettage <input id="v" type="range" min="0" max="100"></label>
+    <label>Grain <input id="n" type="range" min="0" max="100"></label>
+    <label>Flou arrière-plan <input id="b" type="range" min="0" max="100"></label>
+  </div>
+  <div id="res"><button class="x" id="back" style="top:calc(env(safe-area-inset-top,0px) + 12px)">✕</button><img id="out" alt="Résultat"><div id="hint">Appui long sur l'image pour l'enregistrer.</div><button id="share">Partager</button></div>
+</div>
+<input id="file" type="file" accept="image/*" hidden>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d'),vid=document.createElement('video');
+vid.playsInline=true;vid.muted=true;
+const LOOKS=[
+ {n:'Cinéma',g:.6,v:.45,nz:.3,b:.35,s:1},
+ {n:'Teal & Orange',g:1,v:.5,nz:.25,b:.3,s:1.1},
+ {n:'Noir',g:.3,v:.7,nz:.6,b:.2,s:0},
+ {n:'Vintage',g:.5,v:.55,nz:.7,b:.15,s:.75},
+ {n:'Naturel',g:.15,v:.2,nz:.1,b:0,s:1}];
+let o={...LOOKS[0]},fmt='v',timer=0,stream=null,facing='environment',still=null,blobOut=null,busy=false;
+const tmp=document.createElement('canvas'),noise=document.createElement('canvas');
+noise.width=noise.height=256;
+(function(){const c=noise.getContext('2d'),d=c.createImageData(256,256);
+for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}
+c.putImageData(d,0,0)})();
+const dims=()=>fmt==='v'?[540,960]:[960,402];
+function setFmt(){const[w,h]=dims();cv.width=w;cv.height=h;$('fl').textContent=fmt==='v'?'9:16':'2.39:1'}
+function sync(){$('g').value=o.g*100;$('v').value=o.v*100;$('n').value=o.nz*100;$('b').value=o.b*100}
+LOOKS.forEach((l,i)=>{const b=document.createElement('button');b.textContent=l.n;if(!i)b.className='on';
+ b.onclick=()=>{o={...l};sync();[...$('looks').children].forEach(c=>c.className='');b.className='on';$('pill').textContent='🎬 '+l.n};
+ $('looks').appendChild(b)});
+[['g','g'],['v','v'],['n','nz'],['b','b']].forEach(([id,k])=>$(id).oninput=e=>o[k]=e.target.value/100);
+
+function render(c,src,sw,sh,W,H){
+  const ar=W/H;let cw=sw,ch=sh;
+  if(sw/sh>ar)cw=sh*ar;else ch=sw/ar;
+  const sx=(sw-cw)/2,sy=(sh-ch)/2;
+  c.save();c.globalCompositeOperation='source-over';
+  const grade=`contrast(${1+.15*o.g}) saturate(${o.s*(1+.12*o.g)})`;
+  if(o.b>0){
+    c.filter=`blur(${o.b*W/150}px) ${grade}`;
+    c.drawImage(src,sx,sy,cw,ch,0,0,W,H);
+    tmp.width=W;tmp.height=H;const t=tmp.getContext('2d');
+    t.filter=grade;t.drawImage(src,sx,sy,cw,ch,0,0,W,H);t.filter='none';
+    t.globalCompositeOperation='destination-in';
+    const m=t.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.65);
+    m.addColorStop(0,'#000');m.addColorStop(1,'rgba(0,0,0,0)');
+    t.fillStyle=m;t.fillRect(0,0,W,H);
+    c.filter='none';c.drawImage(tmp,0,0);
+  }else{c.filter=grade;c.drawImage(src,sx,sy,cw,ch,0,0,W,H)}
+  c.filter='none';
+  if(o.s>0){
+    c.globalCompositeOperation='soft-light';
+    const lg=c.createLinearGradient(0,0,0,H);
+    lg.addColorStop(0,`rgba(0,120,150,${.7*o.g})`);lg.addColorStop(1,`rgba(255,140,50,${.7*o.g})`);
+    c.fillStyle=lg;c.fillRect(0,0,W,H);
+  }
+  c.globalCompositeOperation='lighten';
+  c.fillStyle=`rgba(24,26,32,${.35*o.g})`;c.fillRect(0,0,W,H);
+  c.globalCompositeOperation='overlay';c.globalAlpha=.35*o.nz;
+  c.fillStyle=c.createPattern(noise,'repeat');c.fillRect(0,0,W,H);
+  c.globalAlpha=1;c.globalCompositeOperation='source-over';
+  const vg=c.createRadialGradient(W/2,H/2,Math.min(W,H)*.4,W/2,H/2,Math.max(W,H)*.65);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(0,0,0,${.8*o.v})`);
+  c.fillStyle=vg;c.fillRect(0,0,W,H);
+  c.restore();
+}
+async function start(){
+  try{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:3840},height:{ideal:2160}},audio:false});
+    vid.srcObject=stream;await vid.play();$('msg').textContent='';
+  }catch(e){$('msg').textContent='Caméra bloquée ('+(e.name||'erreur')+'). Touche « Caméra » et autorise l\u2019accès, ou ouvre la page dans Chrome. Sinon, utilise « Galerie ».'}
+}
+function loop(){
+  const[w,h]=dims();
+  if(still)render(cx,still,still.width,still.height,w,h);
+  else if(vid.videoWidth)render(cx,vid,vid.videoWidth,vid.videoHeight,w,h);
+  requestAnimationFrame(loop);
+}
+function capture(){
+  const s=still||vid,sw=still?still.width:vid.videoWidth,sh=still?still.height:vid.videoHeight;
+  if(!sw)return;
+  let W,H;
+  if(fmt==='v'){H=Math.min(Math.max(sw,sh),3840);W=Math.round(H*9/16)}else{W=Math.min(Math.max(sw,sh),3840);H=Math.round(W/2.39)}
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  render(c.getContext('2d'),s,sw,sh,W,H);
+  c.toBlob(b=>{blobOut=b;const u=URL.createObjectURL(b);$('out').src=u;$('pick').style.backgroundImage=`url(${u})`;$('pick').textContent='';$('res').style.display='block'},'image/jpeg',.93);
+}
+async function go(){
+  if(busy)return;busy=true;
+  for(let i=timer;i>0;i--){$('cd').textContent=i;$('cd').style.display='flex';await new Promise(r=>setTimeout(r,1000))}
+  $('cd').style.display='none';capture();busy=false;
+}
+$('shot').onclick=go;
+$('flip').onclick=()=>{facing=facing==='environment'?'user':'environment';still=null;start()};
+$('cam').onclick=()=>{still=null;start()};
+$('fmt').onclick=()=>{fmt=fmt==='v'?'c':'v';setFmt()};
+$('tm').onclick=()=>{timer=timer===0?3:timer===3?10:0;$('tl').textContent=timer?timer+' s':'Minuteur'};
+$('fxb').onclick=()=>$('sheet').classList.toggle('open');
+$('stage').onclick=()=>$('sheet').classList.remove('open');
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{still=im};im.src=URL.createObjectURL(f)};
+$('back').onclick=()=>$('res').style.display='none';
+$('x').onclick=()=>{still=null;start()};
+$('share').onclick=async()=>{
+  try{const f=new File([blobOut],'cinecam.jpg',{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+    else $('hint').textContent='Partage indisponible : appui long sur l\u2019image pour l\u2019enregistrer.';
+  }catch(e){}
+};
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+setFmt();sync();start();loop();
+</script>
+</body>
+</html>
