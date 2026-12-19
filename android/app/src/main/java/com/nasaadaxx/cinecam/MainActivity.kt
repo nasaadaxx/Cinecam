@@ -411,74 +411,81 @@ class MainActivity : Activity() {
         Canvas(padded).drawRect(0f, 0f, paddedWidth.toFloat(), paddedHeight.toFloat(), paint)
         input.recycle()
 
-        val model = getInterpreter()
-        val inputBuffer = ByteBuffer.allocateDirect(TILE_WIDTH * TILE_HEIGHT * CHANNELS * FLOAT_BYTES)
-            .order(ByteOrder.nativeOrder())
-        val outputBuffer = ByteBuffer.allocateDirect(
-            MODEL_OUTPUT_WIDTH * MODEL_OUTPUT_HEIGHT * CHANNELS * FLOAT_BYTES
-        ).order(ByteOrder.nativeOrder())
-        val outputFloats: FloatBuffer = outputBuffer.asFloatBuffer()
-        val sourcePixels = IntArray(TILE_WIDTH * TILE_HEIGHT)
-        val enhancedPixels = IntArray(MODEL_OUTPUT_WIDTH * MODEL_OUTPUT_HEIGHT)
+        var completed = false
+        try {
+            val model = getInterpreter()
+            val inputBuffer = ByteBuffer.allocateDirect(
+                TILE_WIDTH * TILE_HEIGHT * CHANNELS * FLOAT_BYTES
+            ).order(ByteOrder.nativeOrder())
+            val outputBuffer = ByteBuffer.allocateDirect(
+                MODEL_OUTPUT_WIDTH * MODEL_OUTPUT_HEIGHT * CHANNELS * FLOAT_BYTES
+            ).order(ByteOrder.nativeOrder())
+            val outputFloats: FloatBuffer = outputBuffer.asFloatBuffer()
+            val sourcePixels = IntArray(TILE_WIDTH * TILE_HEIGHT)
+            val enhancedPixels = IntArray(MODEL_OUTPUT_WIDTH * MODEL_OUTPUT_HEIGHT)
 
-        for ((row, tileY) in tileRows.withIndex()) {
-            for ((column, tileX) in tileColumns.withIndex()) {
-                padded.getPixels(
-                    sourcePixels,
-                    0,
-                    TILE_WIDTH,
-                    tileX,
-                    tileY,
-                    TILE_WIDTH,
-                    TILE_HEIGHT
-                )
-                inputBuffer.clear()
-                for (pixel in sourcePixels) {
-                    inputBuffer.putFloat(((pixel shr 16) and 0xff).toFloat())
-                    inputBuffer.putFloat(((pixel shr 8) and 0xff).toFloat())
-                    inputBuffer.putFloat((pixel and 0xff).toFloat())
-                }
-                inputBuffer.rewind()
-                outputBuffer.clear()
-                model.run(inputBuffer, outputBuffer)
-                outputFloats.rewind()
-                for (i in enhancedPixels.indices) {
-                    val red = outputFloats.get().coerceIn(0f, 255f).toInt()
-                    val green = outputFloats.get().coerceIn(0f, 255f).toInt()
-                    val blue = outputFloats.get().coerceIn(0f, 255f).toInt()
-                    enhancedPixels[i] = Color.rgb(red, green, blue)
-                }
-
-                val cropLeft = if (column == 0) 0 else TILE_OVERLAP / 2
-                val cropRight = if (column == tileColumns.lastIndex) 0 else TILE_OVERLAP / 2
-                val cropTop = if (row == 0) 0 else TILE_OVERLAP / 2
-                val cropBottom = if (row == tileRows.lastIndex) 0 else TILE_OVERLAP / 2
-                val destinationX = (tileX + cropLeft) * SCALE_FACTOR
-                val destinationY = (tileY + cropTop) * SCALE_FACTOR
-                val visibleWidth = min(
-                    (TILE_WIDTH - cropLeft - cropRight) * SCALE_FACTOR,
-                    outputWidth - destinationX
-                )
-                val visibleHeight = min(
-                    (TILE_HEIGHT - cropTop - cropBottom) * SCALE_FACTOR,
-                    outputHeight - destinationY
-                )
-                if (visibleWidth > 0 && visibleHeight > 0) {
-                    output.setPixels(
-                        enhancedPixels,
-                        cropTop * SCALE_FACTOR * MODEL_OUTPUT_WIDTH + cropLeft * SCALE_FACTOR,
-                        MODEL_OUTPUT_WIDTH,
-                        destinationX,
-                        destinationY,
-                        visibleWidth,
-                        visibleHeight
+            for ((row, tileY) in tileRows.withIndex()) {
+                for ((column, tileX) in tileColumns.withIndex()) {
+                    padded.getPixels(
+                        sourcePixels,
+                        0,
+                        TILE_WIDTH,
+                        tileX,
+                        tileY,
+                        TILE_WIDTH,
+                        TILE_HEIGHT
                     )
+                    inputBuffer.clear()
+                    for (pixel in sourcePixels) {
+                        inputBuffer.putFloat(((pixel shr 16) and 0xff).toFloat())
+                        inputBuffer.putFloat(((pixel shr 8) and 0xff).toFloat())
+                        inputBuffer.putFloat((pixel and 0xff).toFloat())
+                    }
+                    inputBuffer.rewind()
+                    outputBuffer.clear()
+                    model.run(inputBuffer, outputBuffer)
+                    outputFloats.rewind()
+                    for (i in enhancedPixels.indices) {
+                        val red = outputFloats.get().coerceIn(0f, 255f).toInt()
+                        val green = outputFloats.get().coerceIn(0f, 255f).toInt()
+                        val blue = outputFloats.get().coerceIn(0f, 255f).toInt()
+                        enhancedPixels[i] = Color.rgb(red, green, blue)
+                    }
+
+                    val cropLeft = if (column == 0) 0 else TILE_OVERLAP / 2
+                    val cropRight = if (column == tileColumns.lastIndex) 0 else TILE_OVERLAP / 2
+                    val cropTop = if (row == 0) 0 else TILE_OVERLAP / 2
+                    val cropBottom = if (row == tileRows.lastIndex) 0 else TILE_OVERLAP / 2
+                    val destinationX = (tileX + cropLeft) * SCALE_FACTOR
+                    val destinationY = (tileY + cropTop) * SCALE_FACTOR
+                    val visibleWidth = min(
+                        (TILE_WIDTH - cropLeft - cropRight) * SCALE_FACTOR,
+                        outputWidth - destinationX
+                    )
+                    val visibleHeight = min(
+                        (TILE_HEIGHT - cropTop - cropBottom) * SCALE_FACTOR,
+                        outputHeight - destinationY
+                    )
+                    if (visibleWidth > 0 && visibleHeight > 0) {
+                        output.setPixels(
+                            enhancedPixels,
+                            cropTop * SCALE_FACTOR * MODEL_OUTPUT_WIDTH + cropLeft * SCALE_FACTOR,
+                            MODEL_OUTPUT_WIDTH,
+                            destinationX,
+                            destinationY,
+                            visibleWidth,
+                            visibleHeight
+                        )
+                    }
                 }
             }
-        }
 
-        padded.recycle()
-        return output
+            completed = true
+            return output
+        } finally {
+            padded.recycle()
+            if (!completed) output.recycle()
+        }
     }
 
     private fun tileStarts(length: Int, tileSize: Int, step: Int): List<Int> {
