@@ -3,9 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val copyWebAssets by tasks.registering(Copy::class) {
+    from(rootProject.projectDir.parentFile) {
+        include("index.html", "manifest.json", "sw.js", "icon.svg")
+    }
+    into(layout.buildDirectory.dir("generated/webAssets"))
+}
+
 android {
     namespace = "com.nasaadaxx.cinecam"
     compileSdk = 35
+
+    sourceSets.getByName("main").assets.srcDir(
+        layout.buildDirectory.dir("generated/webAssets")
+    )
 
     defaultConfig {
         applicationId = "com.nasaadaxx.cinecam"
@@ -38,4 +49,8 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyWebAssets)
 }
